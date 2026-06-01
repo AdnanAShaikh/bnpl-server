@@ -45,13 +45,16 @@ const seed = async () => {
   });
 
   // ── Create Super Admin user ──
-  const hashedPassword = await bcrypt.hash("YourStrongPassword123!", 10);
+  const hashedPassword = await bcrypt.hash(
+    process.env.SUPER_ADMIN_PASSWORD,
+    10
+  );
 
   await prisma.user.upsert({
     where:  { email: "superadmin@tabashir.sa" },
     update: { isProtected: true },  // ← now it updates existing record too
     create: {
-      email:       "superadmin@tabashir.sa",
+      email: process.env.SUPER_ADMIN_EMAIL,
       password:    hashedPassword,
       role:        "ADMIN",
       name:        "Super Admin",
