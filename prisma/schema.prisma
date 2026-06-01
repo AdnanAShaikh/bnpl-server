@@ -1,0 +1,203 @@
+// npx prisma migrate dev --name add-user-fields
+// npx prisma generate
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+// ─── Enums ────────────────────────────────────────────────────────────────────
+enum Role {
+  ADMIN
+  MERCHANT
+  BUYER
+}
+
+enum OnboardingStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+// ─── User ─────────────────────────────────────────────────────────────────────
+model User {
+  id           Int      @id @default(autoincrement())
+  email        String   @unique
+  password     String
+  role         Role
+  name         String?
+  staffId      String?  @unique
+  dateOfBirth  DateTime?
+  department   String?
+  isDisabled   Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  isProtected  Boolean  @default(false)  // ← add
+  tokenVersion Int @default(0)
+  
+  updatedAt    DateTime @updatedAt
+
+  accessRoleId Int?
+  accessRole   AccessRole? @relation(fields: [accessRoleId], references: [id])
+
+  merchant     Merchant?
+  buyer        Buyer?
+}
+
+// ─── Shared Company Details ───────────────────────────────────────────────────
+model CompanyDetails {
+  id                    Int              @id @default(autoincrement())
+  companyName           String
+  companyType           String
+  companyRegistrationNo String
+  corporateTelephone    String
+  operationLicenseNo    String?
+  operationLicenseExpiry DateTime?
+  sagiaNumber           String?
+  annualTurnover        Float?           // Merchant only
+  numberOfEmployees     Int?             // Merchant only
+  companyPresence       String? // Merchant only
+  ecommerceUrl          String?          // Merchant only
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  merchant              Merchant?
+  buyer                 Buyer?
+}
+
+// ─── Shared Power of Attorney ─────────────────────────────────────────────────
+model PowerOfAttorney {
+  id               Int      @id @default(autoincrement())
+  title            String            
+  firstName        String
+  lastName         String
+  mobileNumber     String
+  homeAddress      String
+  city             String
+  district         String
+  postalCode       String
+  nationalIdNumber String             // National ID or Iqama
+  nationality      String?            // Merchant only
+  dateOfBirth      DateTime?          // Merchant only
+  placeOfBirth     String?            // Merchant only
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  merchant         Merchant?
+  buyer            Buyer?
+}
+
+// ─── Merchant ─────────────────────────────────────────────────────────────────
+model Merchant {
+  id                Int              @id @default(autoincrement())
+  userId            Int              @unique
+  user              User             @relation(fields: [userId], references: [id])
+  status            OnboardingStatus @default(DRAFT)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  companyDetailsId  Int              @unique
+  companyDetails    CompanyDetails   @relation(fields: [companyDetailsId], references: [id])
+
+  powerOfAttorneyId Int              @unique
+  powerOfAttorney   PowerOfAttorney  @relation(fields: [powerOfAttorneyId], references: [id])
+
+  documents         Document[]
+  gnplConfig        GNPLConfig?
+
+}
+
+// ─── Buyer ────────────────────────────────────────────────────────────────────
+model Buyer {
+  id                Int              @id @default(autoincrement())
+  userId            Int              @unique
+  user              User             @relation(fields: [userId], references: [id])
+  status            OnboardingStatus @default(DRAFT)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  companyDetailsId  Int              @unique
+  companyDetails    CompanyDetails   @relation(fields: [companyDetailsId], references: [id])
+
+  powerOfAttorneyId Int              @unique
+  powerOfAttorney   PowerOfAttorney  @relation(fields: [powerOfAttorneyId], references: [id])
+
+  documents         Document[]
+
+}
+
+// ─── Documents ────────────────────────────────────────────────────────────────
+model Document {
+  id           Int          @id @default(autoincrement())
+  documentType String
+  fileUrl      String
+  fileName     String
+  uploadedAt   DateTime     @default(now())
+  filePath     String?
+  
+  merchantId   Int?
+  merchant     Merchant?    @relation(fields: [merchantId], references: [id])
+  buyerId      Int?
+  buyer        Buyer?       @relation(fields: [buyerId], references: [id])
+}
+
+// ─── GNPL Config (Merchant only) ──────────────────────────────────────────────
+model GNPLConfig {
+  id                   Int        @id @default(autoincrement())
+  merchantId           Int        @unique
+  merchant             Merchant   @relation(fields: [merchantId], references: [id])
+  invoicingEmail       String
+  invoicingMobile      String
+  payoutPlan           String
+  createdAt            DateTime   @default(now())
+  updatedAt            DateTime   @updatedAt
+}
+
+// ─── Access Role ──────────────────────────────────────────────────────────────
+model AccessRole {
+  id          Int      @id @default(autoincrement())
+  roleName    String   @unique
+  status      String   @default("Active") // Active, Inactive
+  permissions Json     // stores the permissions object
+  isProtected  Boolean  @default(false)  // ← add
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users       User[]   // many users can have this role
+}
+
+model Product {
+  id Int @id @default(autoincrement())
+
+  productName String
+
+  status       String
+
+  termType String
+
+  termValue Int
+
+  minimumAmount Int
+  maximumAmount Int
+
+  termDescription String?
+  arabicDescription String?
+  additionalNotes String?
+
+  currency   String        @default("SAR")
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+}
+
+model OtpCode {
+  id        Int      @id @default(autoincrement())
+  email     String
+  code      String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}

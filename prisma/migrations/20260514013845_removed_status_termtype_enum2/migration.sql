@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "Product" ALTER COLUMN "status" DROP DEFAULT,
+ALTER COLUMN "termType" DROP DEFAULT;
