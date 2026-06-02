@@ -1,8 +1,5 @@
-import { createRequire } from "module";
 import admin from "firebase-admin";
-
-const require = createRequire(import.meta.url);
-const serviceAccount = require("./serviceAccount.json");
+import { serviceAccount } from "./serviceAccount";
 
 if (!admin.apps.length) {
   admin.initializeApp({
