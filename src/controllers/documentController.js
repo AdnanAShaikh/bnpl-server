@@ -1,4 +1,4 @@
-import { bucket } from "../utils/firebase";
+import { bucket } from "../utils/firebase.js";
 import prisma from "../config/prisma.js";
 
 // POST /api/document/upload
