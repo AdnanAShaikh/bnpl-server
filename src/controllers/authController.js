@@ -11,7 +11,8 @@ import {
 } from "../utils/generateRefreshAndAccessToken.js";
 
 const transporter = nodemailer.createTransport({
-  service: "gmail",
+  host: "smtp.gmail.com",
+  port: 587,
   auth: {
     user: process.env.EMAIL_USER, // your gmail e.g. adnan@gmail.com
     pass: process.env.EMAIL_PASS, // NOT your gmail password — see below
