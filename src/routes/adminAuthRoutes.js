@@ -6,8 +6,9 @@ import {
   verifyController,
   verifyOtpForLoginController,
   emailOtpSendAndVerifyController,
-  refreshController,
   forgotPasswordController,
+  refreshControllerAdmin,
+  refreshControllerBnpl,
 } from "../controllers/authController.js";
 import { protect } from "../middlewares/authMiddleware.js";
 import { protectResetPasswordRoute } from "../middlewares/protectResetPasswordRoute.js";
@@ -24,7 +25,8 @@ router.post("/logout/bnpl",  protect("bnpl"),  logoutController);
 router.get('/verify/adminToken', protect('admin'), verifyController);
 router.get('/verify/bnplToken', protect('bnpl'), verifyController); 
 
-router.get('/refresh', refreshController); 
+router.get('/refresh/adminToken', refreshControllerAdmin); 
+router.get('/refresh/bnplToken', refreshControllerBnpl); 
 
 router.post('/verify-otp', emailOtpSendAndVerifyController)
 
