@@ -10,14 +10,10 @@ import {
   generateBnplRefreshToken,
 } from "../utils/generateRefreshAndAccessToken.js";
 
-const transporter = nodemailer.createTransport({
-  host: "smtp.gmail.com",
-  port: 587,
-  auth: {
-    user: process.env.EMAIL_USER, // your gmail e.g. adnan@gmail.com
-    pass: process.env.EMAIL_PASS, // NOT your gmail password — see below
-  },
-});
+import { Resend } from 'resend';
+
+const resend = new Resend(process.env.RESEND_API_KEY);
+
 
 const issueSession = (res, user) => {
 
@@ -137,21 +133,12 @@ export const loginUsingOTPController = async (req, res) => {
     await prisma.otpCode.create({ data: { email, code: otp, expiresAt } });
 
 
-    // TEST the SMTP
-    transporter.verify((error, success) => {
-      if (error) {
-        console.error("SMTP Error:", error);
-      } else {
-        console.log("SMTP Ready");
-      }
-    });
 
-    // ── Send OTP email ──
-    await transporter.sendMail({
-      from:    `"RUFAAD" <${process.env.EMAIL_USER}>`,
+    resend.emails.send({
+      from: `"RUFAAD" <${process.env.EMAIL_USER}>`,
       to:      email,
       subject: "Your login code",
-      html:    `
+        html:    `
         <p>Hi ${user.name ?? ""},</p>
         <p>Your login verification code is:</p>
         <h2 style="letter-spacing: 8px;">${otp}</h2>
@@ -159,6 +146,20 @@ export const loginUsingOTPController = async (req, res) => {
         <p>If you didn't request this, please ignore this email.</p>
       `,
     });
+
+    // ── Send OTP email ──
+    // await transporter.sendMail({
+    //   from:    `"RUFAAD" <${process.env.EMAIL_USER}>`,
+    //   to:      email,
+    //   subject: "Your login code",
+    //   html:    `
+    //     <p>Hi ${user.name ?? ""},</p>
+    //     <p>Your login verification code is:</p>
+    //     <h2 style="letter-spacing: 8px;">${otp}</h2>
+    //     <p>This code expires in <strong>10 minutes</strong>.</p>
+    //     <p>If you didn't request this, please ignore this email.</p>
+    //   `,
+    // });
 
     return res.json({ message: "OTP sent", step: "otp" });
 
