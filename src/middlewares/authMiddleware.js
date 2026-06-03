@@ -42,7 +42,7 @@ export const protect = (requiredType = "bnpl") => {
 
       if (!token) {
         return res.status(401).json({
-          message: "Not authenticated",
+          message: "Not Authenticated ",
         });
       }
 

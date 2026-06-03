@@ -544,13 +544,9 @@ export const emailOtpSendAndVerifyController = async (req, res) => {
   }
 };
 
-export const refreshController = async (req, res) => {
+export const refreshControllerAdmin = async (req, res) => {
   try {
     const adminToken = req.cookies.admin_refresh_token;
-
-    const bnplToken = req.cookies.bnpl_refresh_token;
-
-    // ---------------- ADMIN ----------------
 
     if (adminToken) {
       const decoded = jwt.verify(
@@ -593,6 +589,24 @@ export const refreshController = async (req, res) => {
         success: true,
       });
     }
+
+    return res.status(401).json({
+      message: "No refresh token found",
+    });
+
+  } catch (error) {
+    console.error(error);
+
+    return res.status(401).json({
+      message: "Invalid refresh token",
+    });
+  }
+};
+
+export const refreshControllerBnpl = async (req, res) => {
+  try {
+
+    const bnplToken = req.cookies.bnpl_refresh_token;
 
     // ---------------- BNPL ----------------
 
