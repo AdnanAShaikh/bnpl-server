@@ -1,5 +1,5 @@
 import jwt from "jsonwebtoken";
-import prisma from "../config/prisma";
+import prisma from "../config/prisma.js";
 
 export const protect = (requiredType = "bnpl") => {
   return async (req, res, next) => {
