@@ -18,62 +18,6 @@ const transporter = nodemailer.createTransport({
   },
 });
 
-
-// const issueSession = (res, user) => {
-//   console.log('session log', user)
-
-//   if (user?.role === 'ADMIN') {
-//     const token = jwt.sign(
-//       {
-//         id:         user.id,
-//         name:       user.name || '',
-//         email:      user.email,
-//         role:       user.role,
-//         accessRole: user.accessRole,
-//       },
-//       process.env.JWT_SECRET_ADMIN,
-//       { expiresIn: "8h" }
-//     );
-
-//     res.cookie("admin_token", token, {
-//       httpOnly: true,
-//       secure:   true,
-//       sameSite: "strict",
-//       maxAge:   8 * 60 * 60 * 1000,
-//     });
-//   } else{
-//     const token = jwt.sign(
-//       {
-//         id:         user.id,
-//         email:      user.email,
-//         name:       user.name || '',
-//         role:       user.role,
-//         accessRole: user.accessRole,
-//       },
-//       process.env.JWT_SECRET,
-//       { expiresIn: "8h" }
-//     );
-
-//     res.cookie("bnpl_token", token, {
-//       httpOnly: true,
-//       secure:   true,
-//       sameSite: "strict",
-//       maxAge:   8 * 60 * 60 * 1000,
-//     });
-//   }
-
-//   return {
-//     id:         user.id,
-//     email:      user.email,
-//     name:       user.name,
-//     role:       user.role,
-//     staffId:    user.staffId ?? null,
-//     department: user.department ?? null,
-//     isDisabled: user.isDisabled,
-//     accessRole: user.accessRole ?? null,
-//   };
-// };
-
 const issueSession = (res, user) => {
 
   if (user.role === "ADMIN") {
@@ -190,6 +134,16 @@ export const loginUsingOTPController = async (req, res) => {
     const otp       = Math.floor(100000 + Math.random() * 900000).toString();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
     await prisma.otpCode.create({ data: { email, code: otp, expiresAt } });
+
+
+    // TEST the SMTP
+    transporter.verify((error, success) => {
+      if (error) {
+        console.error("SMTP Error:", error);
+      } else {
+        console.log("SMTP Ready");
+      }
+    });
 
     // ── Send OTP email ──
     await transporter.sendMail({
