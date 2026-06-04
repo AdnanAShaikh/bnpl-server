@@ -535,7 +535,7 @@ export const refreshControllerAdmin = async (req, res) => {
       res.cookie("admin_token", accessToken, {
         httpOnly: true,
         secure: true,
-        sameSite: "strict",
+        sameSite: "none",
         path: "/",
         maxAge: 15 * 60 * 1000,
       });
@@ -594,7 +594,7 @@ export const refreshControllerBnpl = async (req, res) => {
       res.cookie("bnpl_token", accessToken, {
           httpOnly: true,
           secure: true,
-          sameSite: "strict",
+          sameSite: "none",
           path: "/",
           maxAge: 15 * 60 * 1000,
         });
