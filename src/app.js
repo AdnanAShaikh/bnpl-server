@@ -13,8 +13,8 @@ import cookieParser from "cookie-parser";
 import { protect, adminOnly } from "./middlewares/authMiddleware.js";
 
 const ALLOWED_ORIGINS = [
-  "https://bnpl-admin.onrender.com/",
-  "https://bnpl-merchant-buyer.onrender.com/",
+  "https://bnpl-admin.onrender.com",
+  "https://bnpl-merchant-buyer.onrender.com",
 ];
 
 const app = express();
