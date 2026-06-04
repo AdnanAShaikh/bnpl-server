@@ -24,7 +24,7 @@ const issueSession = (res, user) => {
     res.cookie("admin_token", accessToken, {
       httpOnly: true,
       secure: true,
-      sameSite: "strict",
+      sameSite: "none",
       path: "/",
       maxAge: 15 * 60 * 1000, // 15 minutes
     });
@@ -32,7 +32,7 @@ const issueSession = (res, user) => {
     res.cookie("admin_refresh_token", refreshToken, {
       httpOnly: true,
       secure: true,
-      sameSite: "strict",
+      sameSite: "none",
       path: "/",
       maxAge: 30 * 24 * 60 * 60 * 1000,
     });
@@ -46,7 +46,7 @@ const issueSession = (res, user) => {
     res.cookie("bnpl_token", accessToken, {
       httpOnly: true,
       secure: true,
-      sameSite: "strict",
+      sameSite: "none",
       path: "/",
       maxAge: 15 * 60 * 1000, // 15 minutes
     });
@@ -54,7 +54,7 @@ const issueSession = (res, user) => {
     res.cookie("bnpl_refresh_token", refreshToken, {
       httpOnly: true,
       secure: true,
-      sameSite: "strict",
+      sameSite: "none",
       path: "/",
       maxAge: 30 * 24 * 60 * 60 * 1000,
     });
