@@ -467,7 +467,7 @@ export const emailOtpSendAndVerifyController = async (req, res) => {
     });
 
     // send email
-    await transporter.sendMail({
+    await resend.emails.send({
       from: `"RUFAAD" <${process.env.EMAIL_USER}>`,
       to: email,
       subject: "Your verification code",

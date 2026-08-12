@@ -1,16 +1,57 @@
 // controllers/productController.js
 import prisma from "../config/prisma.js";
+import { Prisma } from "@prisma/client";
+const D = (v) => new Prisma.Decimal(v ?? 0);
 
 // ─── Get All Products ─────────────────────────────────────────────────────────
 export const getAllProductsController = async (req, res) => {
   try {
     const products = await prisma.product.findMany({
       orderBy: { id: "desc" },
+      include: {
+        merchant: {
+          include: {
+            companyDetails: { select: { companyName: true } },
+          },
+        },
+      },
     });
 
     res.status(200).json({
-      message: "Products fetched successfully",
-      count:   products.length,
+      message:  "Products fetched successfully",
+      count:    products.length,
+      products,
+    });
+
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Server error" });
+  }
+};
+
+// ─── Get My Products (merchant portal) ────────────────────────────────────────
+export const getMyProductsController = async (req, res) => {
+  try {
+    const merchantId = req.user.merchant?.id;
+    if (!merchantId) {
+      return res.status(403).json({ message: "Merchant account not found" });
+    }
+
+    const products = await prisma.product.findMany({
+      where: { merchantId: merchantId },
+      orderBy: { id: "desc" },
+      include: {
+        merchant: {
+          include: {
+            companyDetails: { select: { companyName: true } },
+          },
+        },
+      },
+    });
+
+    res.status(200).json({
+      message:  "Products fetched successfully",
+      count:    products.length,
       products,
     });
 
@@ -27,6 +68,16 @@ export const getProductByIdController = async (req, res) => {
 
     const product = await prisma.product.findUnique({
       where: { id: Number(id) },
+      include: {
+        merchant: {
+          include: {
+            user: { select: { email: true, name: true } },
+            companyDetails:  true,
+            powerOfAttorney: true,
+
+          },
+        },
+      },
     });
 
     if (!product) {
@@ -47,60 +98,71 @@ export const getProductByIdController = async (req, res) => {
 // ─── Create Product ───────────────────────────────────────────────────────────
 export const createProductController = async (req, res) => {
   try {
-    console.log("Create product body:", req.body);
-
     const {
-      productName,
-      status,
-      termType,
-      termValue,
-      minimumAmount,
-      maximumAmount,
-      termDescription,
-      arabicDescription,
-      additionalNotes,
+      name,
+      description,
+      category,
+      price,
       currency,
+      images,
+      minOrder,
+      unit,
+      inStock,
+      sku,
+      status,
+      merchantId,
     } = req.body;
 
-    // ── Required field guards ──
-    if (!productName) {
+    if (!name) {
       return res.status(400).json({ message: "Product name is required" });
     }
-    if (termValue === undefined || termValue === null) {
-      return res.status(400).json({ message: "Term value is required" });
+    if (!category) {
+      return res.status(400).json({ message: "Category is required" });
     }
-    if (minimumAmount === undefined || minimumAmount === null) {
-      return res.status(400).json({ message: "Minimum amount is required" });
+    if (price === undefined || price === null) {
+      return res.status(400).json({ message: "Price is required" });
     }
-    if (maximumAmount === undefined || maximumAmount === null) {
-      return res.status(400).json({ message: "Maximum amount is required" });
-    }
-
-    // ── Business logic guards ──
-    if (minimumAmount >= maximumAmount) {
-      return res.status(400).json({ message: "Minimum amount must be less than maximum amount" });
+    if (!merchantId) {
+      return res.status(400).json({ message: "Merchant ID is required" });
     }
 
-    // ── Check duplicate product name ──
-    const existingProduct = await prisma.product.findFirst({
-      where: { productName },
+    // Verify merchant exists
+    const merchant = await prisma.merchant.findUnique({
+      where: { id: Number(merchantId) },
     });
-    if (existingProduct) {
-      return res.status(400).json({ message: "Product name already exists" });
+    if (!merchant) {
+      return res.status(404).json({ message: "Merchant not found" });
+    }
+
+    // Check unique SKU if provided
+    if (sku) {
+      const skuConflict = await prisma.product.findUnique({ where: { sku } });
+      if (skuConflict) {
+        return res.status(400).json({ message: "SKU already exists" });
+      }
     }
 
     const product = await prisma.product.create({
       data: {
-        productName,
-        status:            status            || "Active",
-        termType:          termType          || "Monthly",
-        termValue:         Number(termValue),
-        minimumAmount:     Number(minimumAmount),
-        maximumAmount:     Number(maximumAmount),
-        termDescription:   termDescription   || null,
-        arabicDescription: arabicDescription || null,
-        additionalNotes:   additionalNotes   || null,
-        currency:          currency          || "SAR",
+        name,
+        description:  description || null,
+        category,
+        price:        D(price),
+        currency:     currency   || "SAR",
+        images:       images     || [],
+        minOrder:     minOrder   ? Number(minOrder) : 1,
+        unit:         unit       || "unit",
+        inStock:      inStock    !== undefined ? inStock : true,
+        sku:          sku        || null,
+        status:       status     || "Active",
+        merchantId:   Number(merchantId),
+      },
+      include: {
+        merchant: {
+          include: {
+            companyDetails: { select: { companyName: true } },
+          },
+        },
       },
     });
 
@@ -118,60 +180,69 @@ export const createProductController = async (req, res) => {
 // ─── Update Product ───────────────────────────────────────────────────────────
 export const updateProductController = async (req, res) => {
   try {
-    console.log("Update product body:", req.body);
-
     const { id } = req.params;
     const {
-      productName,
-      status,
-      termType,
-      termValue,
-      minimumAmount,
-      maximumAmount,
-      termDescription,
-      arabicDescription,
-      additionalNotes,
+      name,
+      description,
+      category,
+      price,
       currency,
+      images,
+      minOrder,
+      unit,
+      inStock,
+      sku,
+      status,
+      merchantId,
     } = req.body;
 
-    // ── Check product exists ──
-    const existingProduct = await prisma.product.findUnique({
+    const existing = await prisma.product.findUnique({
       where: { id: Number(id) },
     });
-    if (!existingProduct) {
+    if (!existing) {
       return res.status(404).json({ message: "Product not found" });
     }
 
-    // ── If renaming, check new name isn't taken by another product ──
-    if (productName && productName !== existingProduct.productName) {
-      const nameConflict = await prisma.product.findFirst({
-        where: { productName },
-      });
-      if (nameConflict) {
-        return res.status(400).json({ message: "Product name already exists" });
+    // Check unique SKU if changed
+    if (sku && sku !== existing.sku) {
+      const skuConflict = await prisma.product.findUnique({ where: { sku } });
+      if (skuConflict) {
+        return res.status(400).json({ message: "SKU already exists" });
       }
     }
 
-    // ── Business logic guard (use incoming or fall back to existing values) ──
-    const resolvedMin = minimumAmount !== undefined ? Number(minimumAmount) : existingProduct.minimumAmount;
-    const resolvedMax = maximumAmount !== undefined ? Number(maximumAmount) : existingProduct.maximumAmount;
-    if (resolvedMin >= resolvedMax) {
-      return res.status(400).json({ message: "Minimum amount must be less than maximum amount" });
+    // Verify merchant if changed
+    if (merchantId !== undefined && Number(merchantId) !== existing.merchantId) {
+        const merchant = await prisma.merchant.findUnique({
+        where: { id: Number(merchantId) },
+      });
+      if (!merchant) {
+        return res.status(404).json({ message: "Merchant not found" });
+      }
     }
 
     const product = await prisma.product.update({
       where: { id: Number(id) },
       data: {
-        ...(productName        !== undefined && { productName                        }),
-        ...(status             !== undefined && { status                             }),
-        ...(termType           !== undefined && { termType                           }),
-        ...(termValue          !== undefined && { termValue:      Number(termValue)  }),
-        ...(minimumAmount      !== undefined && { minimumAmount:  Number(minimumAmount) }),
-        ...(maximumAmount      !== undefined && { maximumAmount:  Number(maximumAmount) }),
-        ...(termDescription    !== undefined && { termDescription:   termDescription   || null }),
-        ...(arabicDescription  !== undefined && { arabicDescription: arabicDescription || null }),
-        ...(additionalNotes    !== undefined && { additionalNotes:   additionalNotes   || null }),
-        ...(currency           !== undefined && { currency                            }),
+        ...(name        !== undefined && { name                            }),
+        ...(description !== undefined && { description: description || null }),
+        ...(category    !== undefined && { category                        }),
+        ...(price       !== undefined && { price:      D(price)       }),
+        ...(currency    !== undefined && { currency                        }),
+        ...(images      !== undefined && { images                          }),
+        ...(minOrder    !== undefined && { minOrder:   Number(minOrder)    }),
+        ...(unit        !== undefined && { unit                            }),
+        ...(inStock     !== undefined && { inStock                         }),
+        ...(sku         !== undefined && { sku:        sku || null         }),
+        ...(status      !== undefined && { status                          }),
+        ...(merchantId  !== undefined && { merchantId: Number(merchantId) }),
+      },
+      include: {
+        merchant: {
+          include: {
+            companyDetails: { select: { companyName: true } },
+          },
+        },
       },
     });
 
@@ -191,16 +262,50 @@ export const deleteProductController = async (req, res) => {
   try {
     const { id } = req.params;
 
-    const existingProduct = await prisma.product.findUnique({
+    const existing = await prisma.product.findUnique({
       where: { id: Number(id) },
     });
-    if (!existingProduct) {
+    if (!existing) {
       return res.status(404).json({ message: "Product not found" });
+    }
+
+    const orderCount = await prisma.order.count({ where: { productId: Number(id) } });
+    
+    if (orderCount > 0) {
+      return res.status(400).json({
+        message: "Cannot delete a product with existing orders. Set it to Inactive instead.",
+      });
     }
 
     await prisma.product.delete({ where: { id: Number(id) } });
 
     return res.status(200).json({ message: "Product deleted successfully" });
+
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Server error" });
+  }
+};
+
+// ─── Get Distinct Categories ──────────────────────────────────────────────────
+export const getProductCategoriesController = async (req, res) => {
+  try {
+    const rows = await prisma.product.findMany({
+      distinct: ["category"],
+      select:   { category: true },
+      orderBy:  { category: "asc" },
+    });
+
+    // flatten to a clean string[] and drop any empty/null values
+    const categories = rows
+      .map((r) => r.category)
+      .filter((c) => c && c.trim().length > 0);
+
+    res.status(200).json({
+      message: "Categories fetched successfully",
+      count:   categories.length,
+      categories,
+    });
 
   } catch (error) {
     console.error(error);

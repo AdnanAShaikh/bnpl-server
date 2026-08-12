@@ -65,17 +65,19 @@ export const protect = (requiredType = "bnpl") => {
           id: decoded.id,
         },
 
-        select: {
-          id: true,
-          email: true,
-          role: true,
-          staffId: true,
-          department: true,
-          isDisabled: true,
-          tokenVersion: true,
-          accessRole:true
-        },
-      });
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        staffId: true,
+        department: true,
+        isDisabled: true,
+        tokenVersion: true,
+        accessRole: true,
+        buyer:    { select: { id: true } },   // ← add
+        merchant: { select: { id: true } },   // ← add
+      },
+    });
 
       if (!user) {
         return res.status(401).json({

@@ -6,15 +6,19 @@ import buyerRoutes from "./routes/buyerRoutes.js";
 import merchantRoutes from "./routes/merchantRoutes.js";
 import rolesRoutes from "./routes/roleRoutes.js";
 import adminUserRoutes from "./routes/adminUserRoutes.js";
-import productRoutes from "./routes/productRoutes.js";
+import paymentPlanRoutes from "./routes/paymentPlanRoutes.js";
 import adminAuthRoutes from "./routes/adminAuthRoutes.js";
 import documentRoutes from "./routes/documentRoutes.js";
+import productRoutes from "./routes/productRoutes.js";
+import orderRoutes from "./routes/orderRoutes.js";
 import cookieParser from "cookie-parser";
 import { protect, adminOnly } from "./middlewares/authMiddleware.js";
 
 const ALLOWED_ORIGINS = [
   "https://bnpl-admin.onrender.com",
   "https://bnpl-merchant-buyer.onrender.com",
+  // "http://localhost:5173",
+  // "http://localhost:5175",
 ];
 
 const app = express();
@@ -52,10 +56,13 @@ app.use("/api/buyer",    buyerRoutes);
 app.use("/api/merchant", merchantRoutes);
 
 app.use("/api/role",     rolesRoutes);
-app.use("/api/adminUser/",    adminUserRoutes);
+app.use("/api/adminUser",    adminUserRoutes);
 
-app.use("/api/product",  productRoutes);
+app.use("/api/payment-plan",  paymentPlanRoutes);
 
 app.use("/api/document",  documentRoutes);
+
+app.use("/api/product",  productRoutes);
+app.use("/api/order",  orderRoutes);
 
 export default app;

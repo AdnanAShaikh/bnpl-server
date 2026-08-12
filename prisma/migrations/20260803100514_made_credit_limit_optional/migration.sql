@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "Buyer" ALTER COLUMN "creditLimit" DROP NOT NULL,
+ALTER COLUMN "creditLimit" DROP DEFAULT;

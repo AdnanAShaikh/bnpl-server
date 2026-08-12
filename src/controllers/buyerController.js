@@ -18,6 +18,15 @@ export const getAllBuyers = async (req, res) => {
         companyDetails:  true,
         powerOfAttorney: true,
         documents:       true,
+        eligiblePlans:   { select: 
+                            { id: true, 
+                              planName: true, 
+                              termValue: true, 
+                              termType: true, 
+                              profitRate: true 
+                            }, 
+                          }, 
+
       },
       orderBy: {
         createdAt: "desc",
@@ -30,6 +39,51 @@ export const getAllBuyers = async (req, res) => {
       buyers,
     });
 
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Server error" });
+  }
+};
+
+export const getMyBuyerProfileController = async (req, res) => {
+  try {
+    const buyerId = req.user.buyer?.id;
+
+    if (!buyerId) {
+      return res.status(403).json({ message: "Not a buyer account" });
+    }
+
+    const buyer = await prisma.buyer.findUnique({
+      where: { id: buyerId },
+      include: {
+        user: {
+          select: { id: true, email: true, name: true, role: true },
+        },
+        companyDetails:  true,
+        powerOfAttorney: true,
+        eligiblePlans: {
+          select: {
+            id: true,
+            planName: true,
+            termType: true,
+            termValue: true,
+            profitRate: true,
+            currency: true,
+            minimumAmount: true,
+            maximumAmount: true,
+          },
+        },
+      },
+    });
+
+    if (!buyer) {
+      return res.status(404).json({ message: "Buyer not found" });
+    }
+
+    res.status(200).json({
+      message: "Buyer profile fetched successfully",
+      buyer,
+    });
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Server error" });
@@ -199,14 +253,13 @@ export const createBuyerController = async (req, res) => {
   }
 };
 
-
 // controllers/buyerController.js
 export const updateBuyerController = async (req, res) => {
   try {
     console.log("Update buyer body:", req.body);
 
     const { id } = req.params;
-    const { status, companyData, attorneyData } = req.body;
+    const { status, companyData, attorneyData, eligiblePlanIds } = req.body;
 
     // Check buyer exists
     const existingBuyer = await prisma.buyer.findUnique({
@@ -253,6 +306,13 @@ export const updateBuyerController = async (req, res) => {
             },
           },
         }),
+
+        ...(eligiblePlanIds !== undefined && {
+          eligiblePlans: {
+            set: eligiblePlanIds.map((planId) => ({ id: Number(planId) })),
+          },
+        }),
+
       },
       include: {
         user: {
@@ -268,6 +328,8 @@ export const updateBuyerController = async (req, res) => {
         companyDetails:  true,
         powerOfAttorney: true,
         documents:       true,
+        eligiblePlans:   true,  
+
       },
     });
 
@@ -276,6 +338,42 @@ export const updateBuyerController = async (req, res) => {
       buyer,
     });
 
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Server error" });
+  }
+};
+
+// merchant portal — buyers this merchant has dealt with
+export const getMyBuyersController = async (req, res) => {
+  try {
+    const merchantId = req.user.merchant?.id;
+    if (!merchantId) {
+      return res.status(403).json({ message: "Merchant account not found" });
+    }
+
+    // distinct buyers who appear on this merchant's orders
+    const orders = await prisma.order.findMany({
+      where:   { merchantId },
+      distinct: ["buyerId"],
+      select: {
+        buyer: {
+          select: {
+            id: true,
+            status: true,
+            companyDetails: { select: { companyName: true } },
+          },
+        },
+      },
+    });
+
+    const buyers = orders.map((o) => o.buyer).filter(Boolean);
+
+    res.status(200).json({
+      message: "Buyers fetched successfully",
+      count:   buyers.length,
+      buyers,
+    });
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Server error" });

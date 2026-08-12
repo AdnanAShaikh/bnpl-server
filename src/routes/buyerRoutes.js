@@ -4,6 +4,8 @@ import {
   buyerRegisterController,
   createBuyerController,
   getAllBuyers,
+  getMyBuyerProfileController,
+  getMyBuyersController,
   updateBuyerController
 } from "../controllers/buyerController.js";
 import { adminOnly, protect } from "../middlewares/authMiddleware.js";
@@ -16,6 +18,10 @@ router.post("/create", protect('admin'), adminOnly, createBuyerController);
 
 router.get("/buyers/all", protect('admin'), adminOnly, getAllBuyers);
 
-router.patch("/update/:id", protect('admin'), adminOnly, updateBuyerController);
+router.get("/me", protect('bnpl'), getMyBuyerProfileController);
+
+router.get("/merchant/buyers", protect('bnpl'), getMyBuyersController);
+
+router.patch("/update/:id", protect('bnpl'), updateBuyerController);
 
 export default router;

@@ -4,7 +4,7 @@
   "main": "index.js",
   "type": "module",
   "scripts": {
-    "dev": "nodemon --exec tsx src/server.js",
+    "server": "nodemon --exec tsx src/server.js",
     "start": "prisma migrate deploy && tsx src/server.js",
     "seed": "node prisma/seed.js",
     "postinstall": "prisma generate"

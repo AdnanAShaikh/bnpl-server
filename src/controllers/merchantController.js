@@ -4,7 +4,7 @@ import prisma from "../config/prisma.js";
 
 
 // ─── Get All Merchants ────────────────────────────────────────────────────────
-export const fetchMerchantController = async (req, res) => {
+export const fetchAllMerchantController = async (req, res) => {
   try {
     const merchants = await prisma.merchant.findMany({
       include: {
@@ -353,6 +353,91 @@ export const updateMerchantController = async (req, res) => {
     res.status(200).json({
       message: "Merchant updated successfully",
       merchant,
+    });
+
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Server error" });
+  }
+};
+
+// ─── Get Marketplace Merchants (buyer discovery) ──────────────────────────────
+export const getMarketplaceMerchantsController = async (req, res) => {
+  try {
+    const merchants = await prisma.merchant.findMany({
+      where: {
+        status: "APPROVED",                       // only transactable merchants
+        products: { some: { status: "Active" } }, // and only those with a live catalogue
+      },
+      select: {
+        id:     true,
+        status: true,
+        companyDetails: {
+          select: {
+            companyName:     true,
+            companyPresence: true,   // storefront-facing, merchant-only field
+            ecommerceUrl:    true,   // storefront-facing
+          },
+        },
+        _count: {
+          select: {
+            products: { where: { status: "Active" } },  // "24 products" on the card
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+
+    res.status(200).json({
+      message:   "Marketplace merchants fetched successfully",
+      count:     merchants.length,
+      merchants,
+    });
+
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Server error" });
+  }
+};
+
+// ─── Get Merchant's Products (buyer viewing one merchant's catalogue) ─────────
+export const getMarketplaceMerchantProductsController = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    // confirm the merchant is actually approved & discoverable
+    const merchant = await prisma.merchant.findFirst({
+      where: { id: Number(id), status: "APPROVED" },
+      select: {
+        id: true,
+        user: { select: { email: true } },   // ← add
+        companyDetails: {
+          select: {
+            companyName:     true,
+            companyPresence: true,
+            ecommerceUrl:    true,
+            companyType:     true,   // ← add (basic detail)
+            corporateTelephone: true, // ← add (basic detail)
+          },
+        },
+      },
+    });
+
+    if (!merchant) {
+      return res.status(404).json({ message: "Merchant not found or not available" });
+    }
+
+    // only that merchant's live products
+    const products = await prisma.product.findMany({
+      where: { merchantId: Number(id), status: "Active" },
+      orderBy: { createdAt: "desc" },
+    });
+
+    res.status(200).json({
+      message:  "Merchant products fetched successfully",
+      merchant,
+      count:    products.length,
+      products,
     });
 
   } catch (error) {
