@@ -22,6 +22,6 @@ router.get("/me", protect('bnpl'), getMyBuyerProfileController);
 
 router.get("/merchant/buyers", protect('bnpl'), getMyBuyersController);
 
-router.patch("/update/:id", protect('bnpl'), updateBuyerController);
+router.patch("/update/:id", protect('any'), updateBuyerController);
 
 export default router;
