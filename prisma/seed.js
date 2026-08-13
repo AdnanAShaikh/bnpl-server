@@ -51,7 +51,7 @@ const seed = async () => {
   );
 
   await prisma.user.upsert({
-    where:  { email: "superadmin@tabashir.sa" },
+    where: { email: process.env.SUPER_ADMIN_EMAIL },
     update: { isProtected: true },  // ← now it updates existing record too
     create: {
       email: process.env.SUPER_ADMIN_EMAIL,
