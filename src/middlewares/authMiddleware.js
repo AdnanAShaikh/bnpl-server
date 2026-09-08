@@ -9,36 +9,30 @@ export const protect = (requiredType = "bnpl") => {
       let token;
       let secret;
 
-      // ─────────────────────────────────────────────
-      // TOKEN + SECRET SELECTION
-      // ─────────────────────────────────────────────
-
       if (requiredType === "admin") {
-
         token  = req.cookies?.admin_token;
         secret = process.env.ADMIN_ACCESS_SECRET;
-      } else if (requiredType === "bnpl") {
+      } 
+      
+      else if (requiredType === "bnpl") {
 
         token  = req.cookies?.bnpl_token;
         secret = process.env.BNPL_ACCESS_SECRET;
 
-      } else if (requiredType === "any") {
+      } 
+      
+      else if (requiredType === "any") {
+          if (req.cookies?.admin_token) {
 
-        if (req.cookies?.admin_token) {
+            token  = req.cookies.admin_token;
+            secret = process.env.ADMIN_ACCESS_SECRET;
 
-          token  = req.cookies.admin_token;
-          secret = process.env.ADMIN_ACCESS_SECRET;
+          } else if (req.cookies?.bnpl_token) {
 
-        } else if (req.cookies?.bnpl_token) {
-
-          token  = req.cookies.bnpl_token;
-          secret = process.env.BNPL_ACCESS_SECRET;
-        }
+            token  = req.cookies.bnpl_token;
+            secret = process.env.BNPL_ACCESS_SECRET;
+          }
       }
-
-      // ─────────────────────────────────────────────
-      // NO TOKEN
-      // ─────────────────────────────────────────────
 
       if (!token) {
         return res.status(401).json({
@@ -46,37 +40,28 @@ export const protect = (requiredType = "bnpl") => {
         });
       }
 
-      // ─────────────────────────────────────────────
-      // VERIFY JWT
-      // ─────────────────────────────────────────────
       const decoded = jwt.verify(token, secret);
-      // expected payload:
-      // {
-      //   id,
-      //   role,
-      //   tokenVersion
-      // }
 
-      // ─────────────────────────────────────────────
-      // FETCH USER
-      // ─────────────────────────────────────────────
+      console.log(decoded)
+
       const user = await prisma.user.findUnique({
         where: {
           id: decoded.id,
         },
 
-      select: {
-        id: true,
-        email: true,
-        role: true,
-        staffId: true,
-        department: true,
-        isDisabled: true,
-        tokenVersion: true,
-        accessRole: true,
-        buyer:    { select: { id: true } },   // ← add
-        merchant: { select: { id: true } },   // ← add
-      },
+        select: {
+          id: true,
+          email: true,
+          name: true,          
+          role: true,
+          staffId: true,
+          department: true,
+          isDisabled: true,
+          tokenVersion: true,
+          accessRole: true,
+          buyer:    { select: { id: true } }, 
+          merchant: { select: { id: true } },   
+        },
     });
 
       if (!user) {
@@ -85,19 +70,11 @@ export const protect = (requiredType = "bnpl") => {
         });
       }
 
-      // ─────────────────────────────────────────────
-      // DISABLED ACCOUNT CHECK
-      // ─────────────────────────────────────────────
-
       if (user.isDisabled) {
         return res.status(403).json({
           message: "Account disabled",
         });
       }
-
-      // ─────────────────────────────────────────────
-      // TOKEN VERSION CHECK
-      // ─────────────────────────────────────────────
 
       if (
         decoded.tokenVersion !== user.tokenVersion
@@ -107,11 +84,7 @@ export const protect = (requiredType = "bnpl") => {
             "Session expired. Please login again. Token version mismatch.",
         });
       }
-
-      // ─────────────────────────────────────────────
-      // ATTACH USER
-      // ─────────────────────────────────────────────
-
+      
       req.user = user;
 
       next();
@@ -128,7 +101,7 @@ export const protect = (requiredType = "bnpl") => {
 
 export const adminOnly = (req, res, next) => {
   if (req.user?.role !== "ADMIN") {
-    return res.status(403).json({ message: "Access denied." });
+    return res.status(403).json({ message: "Admin Only. Access denied." });
   }
   next();
 };

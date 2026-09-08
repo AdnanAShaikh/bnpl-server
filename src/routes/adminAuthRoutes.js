@@ -1,7 +1,7 @@
 import express from "express";
 
 import {
-  loginUsingOTPController,
+  loginController,
   logoutController,
   verifyController,
   verifyOtpForLoginController,
@@ -16,7 +16,7 @@ import { protectResetPasswordRoute } from "../middlewares/protectResetPasswordRo
 const router = express.Router();
 // '/api/auth/ .... /login
 
-router.post('/login', loginUsingOTPController)
+router.post('/login', loginController)
 router.post('/login/verify-otp', verifyOtpForLoginController)
 
 router.post("/logout/admin", protect("admin"), logoutController);

@@ -370,6 +370,9 @@ export const getMarketplaceMerchantsController = async (req, res) => {
         products: { some: { status: "Active" } }, // and only those with a live catalogue
       },
       select: {
+        user: {
+          select: { name: true },   // ← merchant's personal name lives here
+        },
         id:     true,
         status: true,
         companyDetails: {

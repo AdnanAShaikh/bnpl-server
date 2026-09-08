@@ -74,7 +74,7 @@ const issueSession = (res, user) => {
   };
 };
 
-export const loginUsingOTPController = async (req, res) => {
+export const loginController = async (req, res) => {
   try {
     const { email, password, role } = req.body;
 
@@ -166,65 +166,6 @@ export const loginUsingOTPController = async (req, res) => {
     console.error(error);
     res.status(500).json({ message: "Server error" });
   }
-};
-
-export const logoutController = (req, res) => {
-
-  const isAdmin =
-    req.user?.role === "ADMIN";
-
-  // ─────────────────────────────────────────────
-  // ADMIN COOKIES
-  // ─────────────────────────────────────────────
-
-  if (isAdmin) {
-
-    res.clearCookie("admin_token", {
-      httpOnly: true,
-      secure: true,
-      sameSite: "strict",
-      path: "/",
-    });
-
-    res.clearCookie("admin_refresh_token", {
-      httpOnly: true,
-      secure: true,
-      sameSite: "strict",
-      path: "/",
-    });
-
-  }
-
-  // ─────────────────────────────────────────────
-  // BNPL COOKIES
-  // ─────────────────────────────────────────────
-
-  else {
-
-    res.clearCookie("bnpl_token", {
-      httpOnly: true,
-      secure: true,
-      sameSite: "strict",
-      path: "/",
-    });
-
-    res.clearCookie("bnpl_refresh_token", {
-      httpOnly: true,
-      secure: true,
-      sameSite: "strict",
-      path: "/",
-    });
-  }
-
-  return res.status(200).json({
-    message: "Logged out successfully",
-  });
-};
-
-export const verifyController = (req, res) => {
-  // protect middleware already verified the cookie
-  // if we reach here the token is valid
-  res.status(200).json({ valid: true, user: req.user });
 };
 
 export const verifyOtpForLoginController = async (req, res) => {
@@ -321,13 +262,71 @@ export const verifyOtpForLoginController = async (req, res) => {
       return res.status(400).json({ message: "Invalid role" });
     }
 
-    return res.status(200).json({ message: "Login successful", user: userPayload });
+    return res.status(200).json({ message: "Login successful", ...userPayload });
 
   } catch (error) {
     console.error(error);
     res.status(500).json({ message: "Server error" });
   }
 };
+
+export const logoutController = (req, res) => {
+
+  const isAdmin =
+    req.user?.role === "ADMIN";
+
+  // ─────────────────────────────────────────────
+  // ADMIN COOKIES
+  // ─────────────────────────────────────────────
+
+  if (isAdmin) {
+
+    res.clearCookie("admin_token", {
+      httpOnly: true,
+      secure: true,
+      sameSite: "strict",
+      path: "/",
+    });
+
+    res.clearCookie("admin_refresh_token", {
+      httpOnly: true,
+      secure: true,
+      sameSite: "strict",
+      path: "/",
+    });
+
+  }
+
+  // ─────────────────────────────────────────────
+  // BNPL COOKIES
+  // ─────────────────────────────────────────────
+
+  else {
+
+    res.clearCookie("bnpl_token", {
+      httpOnly: true,
+      secure: true,
+      sameSite: "strict",
+      path: "/",
+    });
+
+    res.clearCookie("bnpl_refresh_token", {
+      httpOnly: true,
+      secure: true,
+      sameSite: "strict",
+      path: "/",
+    });
+  }
+
+  return res.status(200).json({
+    message: "Logged out successfully",
+  });
+};
+
+export const verifyController = (req, res) => {
+  res.status(200).json({ valid: true, user: req.user });
+};
+
 
 export const emailOtpSendAndVerifyController = async (req, res) => {
   try {
