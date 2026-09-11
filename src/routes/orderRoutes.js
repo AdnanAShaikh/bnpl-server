@@ -18,9 +18,11 @@ import {
   cancelOrderController,
   confirmOrderController,
   declineOrderController,
+  getBuyerOrderByIdController,
+  getMerchantOrderByIdController,
 
 } from "../controllers/orderController.js";
-import { adminOnly, protect } from "../middlewares/authMiddleware.js";
+import { adminOnly, protect, requireRole } from "../middlewares/authMiddleware.js";
 
 const router = express.Router();
 
@@ -31,9 +33,9 @@ const router = express.Router();
 // protect("bnpl") uses the buyer/merchant cookie, scopes results by identity
 router.get("/my",            protect("bnpl"), getMyOrdersController);
 router.post("/create",       protect("bnpl"), createOrderController);
-router.patch("/cancel/:id",  protect("bnpl"), cancelOrderController);   // buyer
-router.patch("/confirm/:id", protect("bnpl"), confirmOrderController);  // merchant
-router.patch("/decline/:id", protect("bnpl"), declineOrderController);  // merchant
+router.patch("/cancel/:id",  protect("bnpl"), requireRole("BUYER"),    cancelOrderController);
+router.patch("/confirm/:id", protect("bnpl"), requireRole("MERCHANT"), confirmOrderController);
+router.patch("/decline/:id", protect("bnpl"), requireRole("MERCHANT"), declineOrderController);
 
 // ─── Admin Console ────────────────────────────────────────────────────────────
 router.get("/all",           protect("admin"), adminOnly, getAllOrdersController);
@@ -43,6 +45,8 @@ router.patch("/status/:id",  protect("admin"), adminOnly, updateOrderStatusContr
 router.delete("/delete/:id", protect("admin"), adminOnly, deleteOrderController);
 
 // ─── Shared: single order (KEEP LAST — /:id is a catch-all) ───────────────────
+router.get("/merchant/:id", protect("bnpl"),  requireRole('MERCHANT'), getMerchantOrderByIdController);
+router.get("/buyer/:id",     protect("bnpl"), requireRole('BUYER'), getBuyerOrderByIdController);
 router.get("/:id",           protect("any"), getOrderByIdController);
 
 export default router;

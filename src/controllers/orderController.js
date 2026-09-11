@@ -261,6 +261,87 @@ export const getOrderByIdController = async (req, res) => {
   }
 };
 
+export const getBuyerOrderByIdController = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    // req.user.buyer.id comes from protect() including buyer relation
+    const buyerId = req.user?.buyer?.id;
+    if (!buyerId) {
+      return res.status(403).json({ message: "Not authorized" });
+    }
+
+    const order = await prisma.order.findFirst({
+      where: { id: Number(id), buyerId },   // ← scoped: only THIS buyer's order
+      include: {  
+          product: {
+            select: { id: true, name: true, category: true, sku: true, unit: true, images: true, currency: true },
+          },
+          merchant: {
+            select: {
+              id: true,
+              companyDetails: { select: { companyName: true, corporateTelephone: true } },
+              user: { select: { name: true, email: true } },
+            },
+          },
+          requestedPlan: {
+            select: { id: true, planName: true, termType: true, termValue: true, profitRate: true },
+          },
+        },
+    });
+
+    if (!order) {
+      return res.status(404).json({ message: "Order not found" });
+    }
+
+    res.status(200).json({ message: "Order fetched successfully", order });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Server error" });
+  }
+};
+
+
+export const getMerchantOrderByIdController = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const merchantId = req.user?.merchant?.id;
+    if (!merchantId) {
+      return res.status(403).json({ message: "Not authorized" });
+    }
+
+    const order = await prisma.order.findFirst({
+      where: { id: Number(id), merchantId },   // ← scoped to this merchant
+      include: {
+          product: {
+            select: { id: true, name: true, category: true, sku: true, unit: true, images: true, currency: true },
+          },
+          buyer: {
+            select: {
+              id: true,
+              companyDetails: { select: { companyName: true, corporateTelephone: true } },
+              user: { select: { name: true, email: true } },
+            },
+          },
+          requestedPlan: {
+            select: { id: true, planName: true, termType: true, termValue: true, profitRate: true },
+          },
+          
+      },
+    });
+
+    if (!order) {
+      return res.status(404).json({ message: "Order not found" });
+    }
+
+    res.status(200).json({ message: "Order fetched successfully", order });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Server error" });
+  }
+};
+
 // ─── Update Order (ADMIN — pricing/terms edits) ───────────────────────────────
 export const updateOrderController = async (req, res) => {
   try {
@@ -586,6 +667,10 @@ export const confirmOrderController = async (req, res) => {
       return res.status(400).json({ message: "You have already responded to this order" });
     }
 
+    if (existing.status !== "APPROVED") {
+      return res.status(400).json({ message: "This order is not ready for a fulfillment response yet" });
+    }
+
     const order = await prisma.order.update({
       where: { id: Number(id) },
       data: {
@@ -593,6 +678,7 @@ export const confirmOrderController = async (req, res) => {
         merchantDeclined:    false,
         merchantRespondedAt: new Date(),
         declineReason:       null,
+
       },
       include: orderInclude,
     });
