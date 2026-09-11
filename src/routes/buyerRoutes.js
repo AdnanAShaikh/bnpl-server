@@ -4,11 +4,12 @@ import {
   buyerRegisterController,
   createBuyerController,
   getAllBuyers,
+  getBuyerByIdController,
   getMyBuyerProfileController,
   getMyBuyersController,
   updateBuyerController
 } from "../controllers/buyerController.js";
-import { adminOnly, protect } from "../middlewares/authMiddleware.js";
+import { adminOnly, protect, requireRole } from "../middlewares/authMiddleware.js";
 
 const router = express.Router();
 // 'api/buyer/register
@@ -20,8 +21,10 @@ router.get("/buyers/all", protect('admin'), adminOnly, getAllBuyers);
 
 router.get("/me", protect('bnpl'), getMyBuyerProfileController);
 
-router.get("/merchant/buyers", protect('bnpl'), getMyBuyersController);
+router.get("/merchant/buyers", protect('bnpl'),requireRole('MERCHANT'), getMyBuyersController);
 
 router.patch("/update/:id", protect('any'), updateBuyerController);
+
+router.get("/:id", protect("admin"), adminOnly, getBuyerByIdController);
 
 export default router;

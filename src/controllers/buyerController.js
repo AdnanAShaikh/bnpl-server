@@ -45,6 +45,39 @@ export const getAllBuyers = async (req, res) => {
   }
 };
 
+export const getBuyerByIdController = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const buyer = await prisma.buyer.findUnique({
+      where: { id: Number(id) },
+      include: {
+        user: { select: { name: true, email: true } },
+        companyDetails: true,
+        powerOfAttorney: true,
+        documents: true,
+        eligiblePlans: true,
+        orders: {
+          orderBy: { createdAt: "desc" },
+          include: {
+            product: { select: { id: true, name: true, category: true, currency: true } },
+            merchant: { select: { companyDetails: { select: { companyName: true } } } },
+          },
+        },
+      },
+    });
+
+    if (!buyer) {
+      return res.status(404).json({ message: "Buyer not found" });
+    }
+
+    res.status(200).json({ message: "Buyer fetched successfully", buyer });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Server error" });
+  }
+};
+
 export const getMyBuyerProfileController = async (req, res) => {
   try {
     const buyerId = req.user.buyer?.id;

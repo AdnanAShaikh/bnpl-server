@@ -40,6 +40,42 @@ export const fetchAllMerchantController = async (req, res) => {
   }
 };
 
+export const getMerchantByIdController = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const merchant = await prisma.merchant.findUnique({
+      where: { id: Number(id) },
+      include: {
+        user: { select: { name: true, email: true } },
+        companyDetails: true,
+        powerOfAttorney: true,
+        gnplConfig: true,
+        documents: true,
+        products: {
+          orderBy: { createdAt: "desc" },
+        },
+        orders: {
+          orderBy: { createdAt: "desc" },
+          include: {
+            product: { select: { id: true, name: true, category: true, currency: true } },
+            buyer: { select: { companyDetails: { select: { companyName: true } } } },
+          },
+        },
+      },
+    });
+
+    if (!merchant) {
+      return res.status(404).json({ message: "Merchant not found" });
+    }
+
+    res.status(200).json({ message: "Merchant fetched successfully", merchant });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: "Server error" });
+  }
+};
+
 export const registerMerchantController = async (req, res) => {
   try {
     console.log("Merchant register body:", req.body);
