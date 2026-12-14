@@ -284,14 +284,14 @@ export const logoutController = (req, res) => {
     res.clearCookie("admin_token", {
       httpOnly: true,
       secure: true,
-      sameSite: "strict",
+      sameSite: "none",
       path: "/",
     });
 
     res.clearCookie("admin_refresh_token", {
       httpOnly: true,
       secure: true,
-      sameSite: "strict",
+      sameSite: "none",
       path: "/",
     });
 
@@ -306,14 +306,14 @@ export const logoutController = (req, res) => {
     res.clearCookie("bnpl_token", {
       httpOnly: true,
       secure: true,
-      sameSite: "strict",
+      sameSite: "none",
       path: "/",
     });
 
     res.clearCookie("bnpl_refresh_token", {
       httpOnly: true,
       secure: true,
-      sameSite: "strict",
+      sameSite: "none",
       path: "/",
     });
   }
