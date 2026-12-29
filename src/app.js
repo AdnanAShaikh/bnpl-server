@@ -17,8 +17,8 @@ import { protect, adminOnly } from "./middlewares/authMiddleware.js";
 const ALLOWED_ORIGINS = [
   "https://bnpl-admin.onrender.com",
   "https://bnpl-merchant-buyer.onrender.com",
-  // "http://localhost:5173",
-  // "http://localhost:5175",
+  "http://localhost:5173",
+  "http://localhost:5175",
 ];
 
 const app = express();

@@ -188,6 +188,11 @@ export const updateAdminUserController = async (req, res) => {
       hashedPassword = await bcrypt.hash(password, 10);
     }
 
+    // Kill the user's existing sessions when their password is changed or
+    // when they are being disabled, by bumping tokenVersion (invalidates all
+    // outstanding access + refresh tokens for this user).
+    const shouldBumpTokenVersion = Boolean(hashedPassword) || isDisabled === true;
+
     const user = await prisma.user.update({
       where: { id: Number(id) },
       data: {
@@ -199,6 +204,7 @@ export const updateAdminUserController = async (req, res) => {
         ...(department   !== undefined && { department }),
         ...(isDisabled   !== undefined && { isDisabled }),
         ...(accessRoleId !== undefined && { accessRoleId: accessRoleId ? Number(accessRoleId) : null }),
+        ...(shouldBumpTokenVersion     && { tokenVersion: { increment: 1 } }),
       },
       select: {
         id: true,

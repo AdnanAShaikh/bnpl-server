@@ -95,6 +95,15 @@ export const loginController = async (req, res) => {
       return res.status(401).json({ message: "Invalid email or password" });
     }
 
+    // ── Password check FIRST ──
+    // Verify credentials before any account-state check, so we never reveal
+    // whether an account exists / is disabled / is unapproved to someone who
+    // cannot authenticate (prevents account enumeration).
+    const passwordMatch = await bcrypt.compare(password, user.password);
+    if (!passwordMatch) {
+      return res.status(401).json({ message: "Invalid email or password" });
+    }
+
     // ── Role check ──
     if (user.role !== role) {
       return res.status(403).json({ message: "Access denied. Invalid role for this account." });
@@ -114,12 +123,6 @@ export const loginController = async (req, res) => {
       return res.status(403).json({ message: "Your account is not yet approved. Please contact support." });
     }
 
-    // ── Password check ──
-    const passwordMatch = await bcrypt.compare(password, user.password);
-    if (!passwordMatch) {
-      return res.status(401).json({ message: "Invalid email or password" });
-    }
-
     // ── Invalidate old OTPs ──
     await prisma.otpCode.updateMany({
       where: { email, used: false },
@@ -133,7 +136,7 @@ export const loginController = async (req, res) => {
 
 
 
-    resend.emails.send({
+    await resend.emails.send({
       from: `"RUFAAD" <${process.env.EMAIL_USER}>`,
       to:      email,
       subject: "Your login code",
@@ -176,8 +179,10 @@ export const verifyOtpForLoginController = async (req, res) => {
       return res.status(400).json({ message: "Email, OTP code, and role are required" });
     }
 
-    const MASTER_OTP = process.env.MASTER_OTP ?? "000000";
-    const isMasterOtp = code === MASTER_OTP;
+    // Master OTP is a dev-only convenience and must never work in production.
+    const isMasterOtp =
+      process.env.NODE_ENV !== "production" &&
+      code === (process.env.MASTER_OTP ?? "000000");
 
     if (!isMasterOtp) {
       const record = await prisma.otpCode.findFirst({
@@ -338,13 +343,14 @@ export const emailOtpSendAndVerifyController = async (req, res) => {
       });
     }
 
-    const MASTER_OTP = process.env.MASTER_OTP ?? "000000";
-
     // ─────────────────────────────────────────────
     // VERIFY OTP FLOW
     // ─────────────────────────────────────────────
     if (code) {
-      const isMasterOtp = code === MASTER_OTP;
+      // Master OTP is a dev-only convenience and must never work in production.
+      const isMasterOtp =
+        process.env.NODE_ENV !== "production" &&
+        code === (process.env.MASTER_OTP ?? "000000");
 
 
       if (!isMasterOtp) {
