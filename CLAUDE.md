@@ -34,12 +34,24 @@ Three layers stack on each protected route:
 
 A separate `AccessRole` table holds fine-grained admin permissions as a JSON blob (`permissions`), referenced by `User.accessRoleId`. That is distinct from the coarse `Role` enum.
 
+### Personal access tokens (headless / MCP auth)
+Alongside the cookie session, `protect(realm)` accepts a **Personal Access Token** (PAT) in an `Authorization: Bearer <token>` header. This is what lets the `bnpl-mcp` server (and any server-to-server caller) act as a user without a browser cookie — a buyer/merchant mints a PAT in the portal's Settings screen and pastes it into Claude's custom connector. See [`src/middlewares/authMiddleware.js`](src/middlewares/authMiddleware.js) (`authenticateWithPat`), [`src/utils/pat.js`](src/utils/pat.js), [`src/controllers/patController.js`](src/controllers/patController.js) and [`src/routes/patRoutes.js`](src/routes/patRoutes.js), and the auth doc in [`../documentation/auth-token-rotation-and-versioning.txt`](../documentation/auth-token-rotation-and-versioning.txt) (section 10).
+
+Key invariants — **do not weaken these**:
+- **Read-only by construction.** `authenticateWithPat` rejects any non-`GET` request with 403 *before* looking the token up. A PAT can never reach a write route, even one that forgets its own role gate. This is the backstop that makes the whole MCP surface safe.
+- **Bearer is tried before cookies.** In `protect`, an `Authorization: Bearer` header whose value `looksLikePat` goes down the PAT path; any other Bearer value falls through to the cookie path.
+- **Same realm split as cookies.** `REALM_ROLES` maps `admin → [ADMIN]`, `bnpl → [MERCHANT, BUYER]`, `any → all`. A bnpl PAT can never satisfy an `admin` route and vice-versa.
+- **Hashed at rest.** Only `sha256(raw)` (hex) is stored (`tokenHash`), plus `lastFour` for display. The raw `bnpl_pat_…` value is returned exactly once at creation and never again.
+- **Minting is cookie-only.** `POST /api/pat` and `DELETE /api/pat/:id` are writes, so a (read-only) PAT cannot mint or revoke tokens — a real web session is required. `GET /api/pat/whoami` and `GET /api/pat` are readable by a PAT (that's how the MCP server resolves the caller).
+- Revocation (`revokedAt`), expiry (`expiresAt`, null = never) and the user's `isDisabled` flag are all checked on every PAT request; a best-effort `lastUsedAt` stamp is written without blocking the request. `req.authVia = "pat"` marks the request for any downstream logic that needs to know.
+
 ### Domain model (Prisma)
 - `User` is the auth record; a user is **exactly one of** ADMIN / MERCHANT / BUYER (enum `Role`). MERCHANT users have a `Merchant` row; BUYER users have a `Buyer` row.
 - `Merchant` and `Buyer` each own their own `CompanyDetails` and `PowerOfAttorney` row (1:1, not shared across users — same shape, different data). Both go through an `OnboardingStatus` lifecycle: `DRAFT → PENDING_APPROVAL → APPROVED | REJECTED | SUSPENDED`.
 - `Product` belongs to a `Merchant`. `Order` ties `Product + Buyer + Merchant + PaymentPlan` together and carries denormalized pricing (`unitPrice`, `profitRate`, `profitAmount`, `totalAmount`, `installmentAmount`) captured at order time so later plan edits don't retroactively change orders.
 - `PaymentPlan.eligibleBuyers` is an explicit many-to-many (`BuyerEligiblePlans`) — a buyer can only choose from plans they are listed on.
 - `Buyer.creditLimit` is the Gate-2 underwriting field; orders should be validated against it.
+- `PersonalAccessToken` belongs to a `User` (`onDelete: Cascade`) and backs headless/MCP auth: `tokenHash` (unique sha256), `lastFour`, `scope` (default `"read"`), optional `expiresAt` / `revokedAt`, and a `lastUsedAt` stamp. See the PAT section under "Role gating".
 
 ### Routes layout
 Base is `/api`. The module names don't always match the mount path:
@@ -55,6 +67,7 @@ Base is `/api`. The module names don't always match the mount path:
 | `paymentPlanRoutes.js` | `/api/payment-plan` |
 | `documentRoutes.js` | `/api/document` |
 | `roleRoutes.js` | `/api/role` (AccessRole CRUD) |
+| `patRoutes.js` | `/api/pat` (personal access tokens — `GET /whoami`, `GET /` list, `POST /` create, `DELETE /:id` revoke; all `protect("any")`) |
 
 ### CORS / cookies
 `src/app.js` hard-codes the allowed origins list (currently the two Render deployments). Local dev origins (`localhost:5173`, `5175`) are present but commented out — uncomment to work with a local frontend. `credentials: true` is required because auth is cookie-based; the frontend must send `credentials: "include"` on every request.
