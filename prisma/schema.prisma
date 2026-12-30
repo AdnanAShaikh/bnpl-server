@@ -46,6 +46,24 @@ model User {
 
   merchant     Merchant?
   buyer        Buyer?
+
+  refreshSessions RefreshSession[]
+}
+
+// ─── Refresh Session (refresh-token rotation) ─────────────────────────────────
+// One row per issued refresh token. Its id is the `jti` baked into the token.
+// Each refresh retires the current row and creates a new one; a refresh that
+// maps to an already-revoked row is treated as token reuse (theft).
+model RefreshSession {
+  id        String   @id @default(cuid())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id])
+  realm     String   // "admin" | "bnpl"
+  revoked   Boolean  @default(false)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }
 
 // ─── Shared Company Details ───────────────────────────────────────────────────

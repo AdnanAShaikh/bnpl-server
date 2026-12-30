@@ -14,50 +14,32 @@ import { Resend } from 'resend';
 const resend = new Resend(process.env.RESEND_API_KEY);
 
 
-const issueSession = (res, user) => {
+// ─── Cookie / token lifetimes ─────────────────────────────────────────────────
+const ACCESS_TTL_MS  = 15 * 60 * 1000;            // 15 minutes
+const REFRESH_TTL_MS  = 7 * 24 * 60 * 60 * 1000; // 7 days
+
+const accessCookieOpts  = { httpOnly: true, secure: true, sameSite: "none", path: "/", maxAge: ACCESS_TTL_MS };
+const refreshCookieOpts = { httpOnly: true, secure: true, sameSite: "none", path: "/", maxAge: REFRESH_TTL_MS };
+const clearCookieOpts   = { httpOnly: true, secure: true, sameSite: "none", path: "/" };
+
+// Create a fresh refresh-session row and return its id (used as the token jti).
+const createRefreshSession = (userId, realm) =>
+  prisma.refreshSession.create({
+    data: { userId, realm, expiresAt: new Date(Date.now() + REFRESH_TTL_MS) },
+  });
+
+const issueSession = async (res, user) => {
+  const realm = user.role === "ADMIN" ? "admin" : "bnpl";
+
+  // Each login starts its own rotation chain, tracked by this session row.
+  const session = await createRefreshSession(user.id, realm);
 
   if (user.role === "ADMIN") {
-    const accessToken  = generateAdminAccessToken(user);
-
-    const refreshToken = generateAdminRefreshToken(user);
-
-    res.cookie("admin_token", accessToken, {
-      httpOnly: true,
-      secure: true,
-      sameSite: "none",
-      path: "/",
-      maxAge: 15 * 60 * 1000, // 15 minutes
-    });
-
-    res.cookie("admin_refresh_token", refreshToken, {
-      httpOnly: true,
-      secure: true,
-      sameSite: "none",
-      path: "/",
-      maxAge: 30 * 24 * 60 * 60 * 1000,
-    });
-
+    res.cookie("admin_token", generateAdminAccessToken(user), accessCookieOpts);
+    res.cookie("admin_refresh_token", generateAdminRefreshToken(user, session.id), refreshCookieOpts);
   } else {
-    const accessToken  = generateBnplAccessToken(user);
-
-    const refreshToken = generateBnplRefreshToken(user);
-
-    // ── Access Token Cookie (short-lived) ──
-    res.cookie("bnpl_token", accessToken, {
-      httpOnly: true,
-      secure: true,
-      sameSite: "none",
-      path: "/",
-      maxAge: 15 * 60 * 1000, // 15 minutes
-    });
-
-    res.cookie("bnpl_refresh_token", refreshToken, {
-      httpOnly: true,
-      secure: true,
-      sameSite: "none",
-      path: "/",
-      maxAge: 30 * 24 * 60 * 60 * 1000,
-    });
+    res.cookie("bnpl_token", generateBnplAccessToken(user), accessCookieOpts);
+    res.cookie("bnpl_refresh_token", generateBnplRefreshToken(user, session.id), refreshCookieOpts);
   }
 
   return {
@@ -95,6 +77,15 @@ export const loginController = async (req, res) => {
       return res.status(401).json({ message: "Invalid email or password" });
     }
 
+    // ── Password check FIRST ──
+    // Verify credentials before any account-state check, so we never reveal
+    // whether an account exists / is disabled / is unapproved to someone who
+    // cannot authenticate (prevents account enumeration).
+    const passwordMatch = await bcrypt.compare(password, user.password);
+    if (!passwordMatch) {
+      return res.status(401).json({ message: "Invalid email or password" });
+    }
+
     // ── Role check ──
     if (user.role !== role) {
       return res.status(403).json({ message: "Access denied. Invalid role for this account." });
@@ -114,12 +105,6 @@ export const loginController = async (req, res) => {
       return res.status(403).json({ message: "Your account is not yet approved. Please contact support." });
     }
 
-    // ── Password check ──
-    const passwordMatch = await bcrypt.compare(password, user.password);
-    if (!passwordMatch) {
-      return res.status(401).json({ message: "Invalid email or password" });
-    }
-
     // ── Invalidate old OTPs ──
     await prisma.otpCode.updateMany({
       where: { email, used: false },
@@ -133,7 +118,7 @@ export const loginController = async (req, res) => {
 
 
 
-    resend.emails.send({
+    await resend.emails.send({
       from: `"RUFAAD" <${process.env.EMAIL_USER}>`,
       to:      email,
       subject: "Your login code",
@@ -176,8 +161,10 @@ export const verifyOtpForLoginController = async (req, res) => {
       return res.status(400).json({ message: "Email, OTP code, and role are required" });
     }
 
-    const MASTER_OTP = process.env.MASTER_OTP ?? "000000";
-    const isMasterOtp = code === MASTER_OTP;
+    // Master OTP is a dev-only convenience and must never work in production.
+    const isMasterOtp =
+      process.env.NODE_ENV !== "production" &&
+      code === (process.env.MASTER_OTP ?? "000000");
 
     if (!isMasterOtp) {
       const record = await prisma.otpCode.findFirst({
@@ -215,7 +202,7 @@ export const verifyOtpForLoginController = async (req, res) => {
         return res.status(404).json({ message: "Admin user not found" });
       }
 
-      userPayload = issueSession(res, user);
+      userPayload = await issueSession(res, user);
 
     } else if (role === "BUYER") {
       const user = await prisma.user.findUnique({
@@ -235,7 +222,7 @@ export const verifyOtpForLoginController = async (req, res) => {
         return res.status(404).json({ message: "Buyer not found" });
       }
 
-      userPayload = issueSession(res, user);
+      userPayload = await issueSession(res, user);
 
     } else if (role === "MERCHANT") {
       const user = await prisma.user.findUnique({
@@ -256,7 +243,7 @@ export const verifyOtpForLoginController = async (req, res) => {
         return res.status(404).json({ message: "Merchant not found" });
       }
 
-      userPayload = issueSession(res, user);
+      userPayload = await issueSession(res, user);
 
     } else {
       return res.status(400).json({ message: "Invalid role" });
@@ -270,52 +257,37 @@ export const verifyOtpForLoginController = async (req, res) => {
   }
 };
 
-export const logoutController = (req, res) => {
+export const logoutController = async (req, res) => {
 
-  const isAdmin =
-    req.user?.role === "ADMIN";
+  const isAdmin = req.user?.role === "ADMIN";
+  const userId  = req.user?.id;
 
-  // ─────────────────────────────────────────────
-  // ADMIN COOKIES
-  // ─────────────────────────────────────────────
-
-  if (isAdmin) {
-
-    res.clearCookie("admin_token", {
-      httpOnly: true,
-      secure: true,
-      sameSite: "none",
-      path: "/",
-    });
-
-    res.clearCookie("admin_refresh_token", {
-      httpOnly: true,
-      secure: true,
-      sameSite: "none",
-      path: "/",
-    });
-
+  // ── Global logout (all devices) ──
+  // Bump tokenVersion so every outstanding access + refresh token for this user
+  // is rejected immediately, and revoke all of their refresh sessions. This also
+  // evicts anyone who stole a refresh token before this logout. Best-effort:
+  // cookies are still cleared below even if the DB writes fail.
+  if (userId) {
+    try {
+      await prisma.user.update({
+        where: { id: userId },
+        data:  { tokenVersion: { increment: 1 } },
+      });
+      await prisma.refreshSession.updateMany({
+        where: { userId, revoked: false },
+        data:  { revoked: true },
+      });
+    } catch (error) {
+      console.error(error);
+    }
   }
 
-  // ─────────────────────────────────────────────
-  // BNPL COOKIES
-  // ─────────────────────────────────────────────
-
-  else {
-
-    res.clearCookie("bnpl_token", {
-      httpOnly: true,
-      secure: true,
-      sameSite: "none",
-      path: "/",
-    });
-
-    res.clearCookie("bnpl_refresh_token", {
-      httpOnly: true,
-      secure: true,
-      sameSite: "none",
-      path: "/",
-    });
+  if (isAdmin) {
+    res.clearCookie("admin_token", clearCookieOpts);
+    res.clearCookie("admin_refresh_token", clearCookieOpts);
+  } else {
+    res.clearCookie("bnpl_token", clearCookieOpts);
+    res.clearCookie("bnpl_refresh_token", clearCookieOpts);
   }
 
   return res.status(200).json({
@@ -338,13 +310,14 @@ export const emailOtpSendAndVerifyController = async (req, res) => {
       });
     }
 
-    const MASTER_OTP = process.env.MASTER_OTP ?? "000000";
-
     // ─────────────────────────────────────────────
     // VERIFY OTP FLOW
     // ─────────────────────────────────────────────
     if (code) {
-      const isMasterOtp = code === MASTER_OTP;
+      // Master OTP is a dev-only convenience and must never work in production.
+      const isMasterOtp =
+        process.env.NODE_ENV !== "production" &&
+        code === (process.env.MASTER_OTP ?? "000000");
 
 
       if (!isMasterOtp) {
@@ -498,124 +471,110 @@ export const emailOtpSendAndVerifyController = async (req, res) => {
   }
 };
 
-export const refreshControllerAdmin = async (req, res) => {
+// ─── Refresh with rotation + reuse detection ──────────────────────────────────
+// Per-realm config so admin and bnpl share one implementation.
+const REFRESH_REALMS = {
+  admin: {
+    cookie:      "admin_refresh_token",
+    accessCookie: "admin_token",
+    secret:      process.env.ADMIN_REFRESH_SECRET,
+    userInclude: { accessRole: true },
+    makeAccess:  generateAdminAccessToken,
+    makeRefresh: generateAdminRefreshToken,
+  },
+  bnpl: {
+    cookie:      "bnpl_refresh_token",
+    accessCookie: "bnpl_token",
+    secret:      process.env.BNPL_REFRESH_SECRET,
+    userInclude: undefined,
+    makeAccess:  generateBnplAccessToken,
+    makeRefresh: generateBnplRefreshToken,
+  },
+};
+
+const handleRefresh = async (realm, req, res) => {
+  const cfg = REFRESH_REALMS[realm];
+
   try {
-    const adminToken = req.cookies.admin_refresh_token;
+    const token = req.cookies?.[cfg.cookie];
+    if (!token) {
+      return res.status(401).json({ message: "No refresh token found" });
+    }
 
-    if (adminToken) {
-      const decoded = jwt.verify(
-        adminToken,
-        process.env.ADMIN_REFRESH_SECRET
-      );
+    let decoded;
+    try {
+      decoded = jwt.verify(token, cfg.secret);
+    } catch {
+      return res.status(401).json({ message: "Invalid refresh token" });
+    }
 
-      const user = await prisma.user.findUnique({
-        where: {
-          id: decoded.id,
-        },
-        include: {
-          accessRole: true,
-        },
+    const user = await prisma.user.findUnique({
+      where: { id: decoded.id },
+      include: cfg.userInclude,
+    });
+
+    if (!user || (realm === "admin" && user.role !== "ADMIN")) {
+      return res.status(401).json({ message: "Invalid user" });
+    }
+
+    // Global kill-switch (password change / disable / a prior reuse event).
+    if (user.tokenVersion !== decoded.tokenVersion) {
+      return res.status(401).json({ message: "Token version mismatch" });
+    }
+
+    // The token must map to a known session row for this user + realm.
+    const session = decoded.jti
+      ? await prisma.refreshSession.findUnique({ where: { id: decoded.jti } })
+      : null;
+
+    if (!session || session.userId !== user.id || session.realm !== realm) {
+      return res.status(401).json({ message: "Invalid session" });
+    }
+
+    // ── Reuse detection ──
+    // An already-retired token coming back means a copy is in circulation.
+    // Treat as theft: revoke the whole family and bump tokenVersion so every
+    // outstanding access + refresh token for this user dies immediately.
+    if (session.revoked) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data:  { tokenVersion: { increment: 1 } },
       });
-
-      if (!user || user.role !== "ADMIN") {
-        return res.status(401).json({
-          message: "Invalid admin user",
-        });
-      }
-
-      if (user.tokenVersion !== decoded.tokenVersion) {
-        return res.status(401).json({
-          message: "Token version mismatch",
-        });
-      }
-
-      const accessToken = generateAdminAccessToken(user);
-
-      res.cookie("admin_token", accessToken, {
-        httpOnly: true,
-        secure: true,
-        sameSite: "none",
-        path: "/",
-        maxAge: 15 * 60 * 1000,
+      await prisma.refreshSession.updateMany({
+        where: { userId: user.id, realm, revoked: false },
+        data:  { revoked: true },
       });
-
-      return res.json({
-        success: true,
+      res.clearCookie(cfg.accessCookie, clearCookieOpts);
+      res.clearCookie(cfg.cookie, clearCookieOpts);
+      return res.status(401).json({
+        message: "Refresh token reuse detected. Please login again.",
       });
     }
 
-    return res.status(401).json({
-      message: "No refresh token found",
-    });
-
-  } catch (error) {
-    console.error(error);
-
-    return res.status(401).json({
-      message: "Invalid refresh token",
-    });
-  }
-};
-
-export const refreshControllerBnpl = async (req, res) => {
-  try {
-
-    const bnplToken = req.cookies.bnpl_refresh_token;
-
-    // ---------------- BNPL ----------------
-
-    if (bnplToken) {
-      const decoded = jwt.verify(
-        bnplToken,
-        process.env.BNPL_REFRESH_SECRET
-      );
-
-      const user = await prisma.user.findUnique({
-        where: {
-          id: decoded.id,
-        },
-      });
-
-      if (!user) {
-        return res.status(401).json({
-          message: "Invalid BNPL user",
-        });
-      }
-
-      if (user.tokenVersion !== decoded.tokenVersion) {
-        return res.status(401).json({
-          message: "Token version mismatch",
-        });
-      }
-
-      const accessToken = generateBnplAccessToken(user);
-
-      res.cookie("bnpl_token", accessToken, {
-          httpOnly: true,
-          secure: true,
-          sameSite: "none",
-          path: "/",
-          maxAge: 15 * 60 * 1000,
-        });
-
-
-      return res.json({
-        success: true,
-      });
+    if (session.expiresAt.getTime() < Date.now()) {
+      return res.status(401).json({ message: "Refresh session expired" });
     }
 
-    return res.status(401).json({
-      message: "No refresh token found",
+    // ── Rotate: retire this session, issue a brand-new one ──
+    await prisma.refreshSession.update({
+      where: { id: session.id },
+      data:  { revoked: true },
     });
+    const newSession = await createRefreshSession(user.id, realm);
+
+    res.cookie(cfg.accessCookie, cfg.makeAccess(user), accessCookieOpts);
+    res.cookie(cfg.cookie, cfg.makeRefresh(user, newSession.id), refreshCookieOpts);
+
+    return res.json({ success: true });
 
   } catch (error) {
     console.error(error);
-
-    return res.status(401).json({
-      message: "Invalid refresh token",
-    });
+    return res.status(401).json({ message: "Invalid refresh token" });
   }
 };
+
+export const refreshControllerAdmin = (req, res) => handleRefresh("admin", req, res);
+export const refreshControllerBnpl  = (req, res) => handleRefresh("bnpl", req, res);
 
 export const forgotPasswordController = async (req, res) => {
   try {

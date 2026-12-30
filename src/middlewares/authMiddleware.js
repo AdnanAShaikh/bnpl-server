@@ -42,8 +42,6 @@ export const protect = (requiredType = "bnpl") => {
 
       const decoded = jwt.verify(token, secret);
 
-      console.log(decoded)
-
       const user = await prisma.user.findUnique({
         where: {
           id: decoded.id,
