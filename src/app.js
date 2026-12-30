@@ -11,6 +11,7 @@ import adminAuthRoutes from "./routes/adminAuthRoutes.js";
 import documentRoutes from "./routes/documentRoutes.js";
 import productRoutes from "./routes/productRoutes.js";
 import orderRoutes from "./routes/orderRoutes.js";
+import patRoutes from "./routes/patRoutes.js";
 import cookieParser from "cookie-parser";
 import { protect, adminOnly } from "./middlewares/authMiddleware.js";
 
@@ -64,5 +65,7 @@ app.use("/api/document",  documentRoutes);
 
 app.use("/api/product",  productRoutes);
 app.use("/api/order",  orderRoutes);
+
+app.use("/api/pat",  patRoutes);
 
 export default app;
