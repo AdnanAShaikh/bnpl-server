@@ -17,16 +17,17 @@ export const generateAdminAccessToken = (user) => {
   );
 };
 
-export const generateAdminRefreshToken = (user) => {
+export const generateAdminRefreshToken = (user, jti) => {
   return jwt.sign(
     {
       id: user.id,
       role: user.role,
       tokenVersion: user.tokenVersion,
+      jti, // id of the RefreshSession row this token maps to (rotation)
     },
     process.env.ADMIN_REFRESH_SECRET,
     {
-      expiresIn: "30d",
+      expiresIn: "7d",
     }
   );
 };
@@ -45,16 +46,17 @@ export const generateBnplAccessToken = (user) => {
   );
 };
 
-export const generateBnplRefreshToken = (user) => {
+export const generateBnplRefreshToken = (user, jti) => {
   return jwt.sign(
     {
       id: user.id,
       role: user.role,
       tokenVersion: user.tokenVersion,
+      jti, // id of the RefreshSession row this token maps to (rotation)
     },
     process.env.BNPL_REFRESH_SECRET,
     {
-      expiresIn: "30d",
+      expiresIn: "7d",
     }
   );
 };
