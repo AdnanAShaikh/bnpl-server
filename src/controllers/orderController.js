@@ -489,6 +489,46 @@ const VALID_STATUSES = [
   "DEFAULTED",
 ];
 
+// ─── Order status state machine ───────────────────────────────────────────────
+// Allowed forward/side transitions per current status. Terminal states
+// (COMPLETED / REJECTED / CANCELLED / DEFAULTED) have no exits.
+const ALLOWED_TRANSITIONS = {
+  PENDING_REVIEW: ["UNDER_REVIEW", "REJECTED", "CANCELLED"],
+  UNDER_REVIEW:   ["APPROVED", "REJECTED", "PENDING_REVIEW"],
+  APPROVED:       ["ACTIVE", "REJECTED"],
+  ACTIVE:         ["COMPLETED", "DEFAULTED"],
+  COMPLETED:      [],
+  REJECTED:       [],
+  CANCELLED:      [],
+  DEFAULTED:      [],
+};
+
+// Single source of truth for whether an order may move `from` → `to`.
+// `order` is the current row, needed for transition-specific guards.
+// Returns { ok: true } or { ok: false, reason }.
+export const canTransition = (from, to, order) => {
+  const allowed = ALLOWED_TRANSITIONS[from] ?? [];
+
+  if (!allowed.includes(to)) {
+    return {
+      ok: false,
+      reason: `Invalid status change: an order that is ${from} cannot become ${to}`,
+    };
+  }
+
+  // Disbursement (ACTIVE) must never bypass the merchant's fulfillment response:
+  // the merchant has to confirm first, otherwise an admin could lock them out.
+  if (from === "APPROVED" && to === "ACTIVE" && !order.merchantConfirmed) {
+    return {
+      ok: false,
+      reason:
+        "Cannot activate this order until the merchant has confirmed fulfillment",
+    };
+  }
+
+  return { ok: true };
+};
+
 export const updateOrderStatusController = async (req, res) => {
   try {
     const { id } = req.params;
@@ -507,6 +547,15 @@ export const updateOrderStatusController = async (req, res) => {
     const existing = await prisma.order.findUnique({ where: { id: Number(id) } });
     if (!existing) {
       return res.status(404).json({ message: "Order not found" });
+    }
+
+    // ── Enforce the status state machine ──
+    if (status === existing.status) {
+      return res.status(409).json({ message: `Order is already ${status}` });
+    }
+    const transition = canTransition(existing.status, status, existing);
+    if (!transition.ok) {
+      return res.status(409).json({ message: transition.reason });
     }
 
     const dateStamps = {};
