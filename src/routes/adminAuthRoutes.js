@@ -38,6 +38,9 @@ router.get(
   (req, res) => {
     res.status(200).json({
       allowed: true,
+      // JWT `exp` is in seconds; expose it (ms) so the client can show an
+      // accurate countdown that survives a page refresh.
+      expiresAt: req.resetPasswordUser.exp * 1000,
     });
   }
 );

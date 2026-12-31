@@ -13,7 +13,7 @@ export const protectResetPasswordRoute = (
       req.cookies.resetPasswordTokenADMIN;
 
     let secret =
-      process.env.JWT_SECRET;
+      process.env.JWT_RESET_PASSWORD_ADMIN;
 
     // ── Otherwise BNPL token ──
     if (!token) {
@@ -22,7 +22,7 @@ export const protectResetPasswordRoute = (
         req.cookies.resetPasswordTokenBNPL;
 
       secret =
-        process.env.JWT_SECRET_BNPL;
+        process.env.JWT_RESET_PASSWORD_BNPL;
     }
 
     if (!token) {
@@ -58,12 +58,23 @@ export const protectResetPasswordRoute = (
 
     console.log(error);
 
+      // Options must match those used when the cookie was set (secure + sameSite),
+      // or the browser silently ignores the clear.
+      const resetClearOpts = {
+        httpOnly: true,
+        secure: true,
+        sameSite: "none",
+        path: "/",
+      };
+
       res.clearCookie(
-            "resetPasswordTokenADMIN"
+            "resetPasswordTokenADMIN",
+            resetClearOpts
         );
 
         res.clearCookie(
-            "resetPasswordTokenBNPL"
+            "resetPasswordTokenBNPL",
+            resetClearOpts
         );
 
     return res.status(401).json({

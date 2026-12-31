@@ -360,9 +360,9 @@ export const emailOtpSendAndVerifyController = async (req, res) => {
                 purpose: "RESET_PASSWORD",
                 role
               },
-              process.env.JWT_SECRET,
+              process.env.JWT_RESET_PASSWORD_ADMIN,
               {
-                expiresIn: "15m",
+                expiresIn: "7m",
               }
             );
 
@@ -371,11 +371,11 @@ export const emailOtpSendAndVerifyController = async (req, res) => {
                 resetPasswordToken,
                 {
                   httpOnly: true,
-                  secure: process.env.NODE_ENV === "production",
-                  sameSite: "strict",
-                  maxAge: 15 * 60 * 1000, // 15 mins
+                  secure: true,
+                  sameSite: "none",
+                  maxAge: 7 * 60 * 1000, // 7 mins
                 }
-              );      
+              );
         } else{
           const resetPasswordToken = jwt.sign(
               {
@@ -383,9 +383,9 @@ export const emailOtpSendAndVerifyController = async (req, res) => {
                 purpose: "RESET_PASSWORD",
                 role
               },
-              process.env.JWT_SECRET_BNPL,
+              process.env.JWT_RESET_PASSWORD_BNPL,
               {
-                expiresIn: "15m",
+                expiresIn: "7m",
               }
             );
 
@@ -394,11 +394,11 @@ export const emailOtpSendAndVerifyController = async (req, res) => {
                 resetPasswordToken,
                 {
                   httpOnly: true,
-                  secure: process.env.NODE_ENV === "production",
-                  sameSite: "strict",
-                  maxAge: 15 * 60 * 1000, // 15 mins
+                  secure: true,
+                  sameSite: "none",
+                  maxAge: 7 * 60 * 1000, // 7 mins
                 }
-              );  
+              );
         }
      }
 
@@ -589,7 +589,7 @@ export const forgotPasswordController = async (req, res) => {
         message: "Email and password are required",
       });
     }
-
+    
     // ── Find user ──
     const user = await prisma.user.findUnique({
       where: { email },
@@ -598,6 +598,13 @@ export const forgotPasswordController = async (req, res) => {
     if (!user) {
       return res.status(401).json({
         message: "Invalid user",
+      });
+    }
+
+    // ── Protected accounts cannot be modified (same guard as admin user edits) ──
+    if (user.isProtected) {
+      return res.status(403).json({
+        message: "This user is protected and cannot be modified.",
       });
     }
 
@@ -616,8 +623,8 @@ export const forgotPasswordController = async (req, res) => {
         },
       },
     });
-    res.clearCookie("resetPasswordTokenADMIN");
-    res.clearCookie("resetPasswordTokenBNPL");
+    res.clearCookie("resetPasswordTokenADMIN", clearCookieOpts);
+    res.clearCookie("resetPasswordTokenBNPL", clearCookieOpts);
 
     return res.status(200).json({
       message: "Password changed successfully",

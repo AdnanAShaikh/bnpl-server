@@ -77,4 +77,4 @@ Base is `/api`. The module names don't always match the mount path:
 - Transactional email uses Resend (`RESEND_API_KEY`) — see the OTP / forgot-password flows in `authController.js`.
 
 ### Environment
-Required: `DATABASE_URL`, `ADMIN_ACCESS_SECRET`, `ADMIN_REFRESH_SECRET`, `BNPL_ACCESS_SECRET`, `BNPL_REFRESH_SECRET`, `RESEND_API_KEY`, plus Firebase service-account values. `PORT` defaults to 5000. The server logs on boot whether `DATABASE_URL` points at localhost or a cloud DB.
+Required: `DATABASE_URL`, `ADMIN_ACCESS_SECRET`, `ADMIN_REFRESH_SECRET`, `BNPL_ACCESS_SECRET`, `BNPL_REFRESH_SECRET`, `JWT_RESET_PASSWORD_ADMIN`, `JWT_RESET_PASSWORD_BNPL` (sign/verify the short-lived forgot-password reset token, per realm — sign side in `authController.js`, verify side in `protectResetPasswordRoute.js`), `RESEND_API_KEY`, plus Firebase service-account values. `PORT` defaults to 5000. The server logs on boot whether `DATABASE_URL` points at localhost or a cloud DB.
