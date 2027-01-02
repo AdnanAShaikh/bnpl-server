@@ -340,6 +340,63 @@ model Order {
   disbursedAt DateTime? // when merchant gets paid
   completedAt DateTime?
 
+  // ── Repayment ──
+  installments Installment[]
+  payments     Payment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// ─── Installment schedule ─────────────────────────────────────────────────────
+// Generated when an order becomes ACTIVE. One row per due payment.
+// Amounts are the fixed Murabaha installment snapshot — never interest-bearing.
+enum InstallmentStatus {
+  DUE
+  PAID
+}
+
+model Installment {
+  id       Int               @id @default(autoincrement())
+  orderId  Int
+  order    Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  sequence Int // 1-based position in the schedule
+  dueDate  DateTime
+  amount   Decimal           @db.Decimal(12, 2)
+  status   InstallmentStatus @default(DUE)
+  paidAt   DateTime?
+
+  payments Payment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([orderId, sequence])
+}
+
+// ─── Payment attempt (Stripe) ─────────────────────────────────────────────────
+// One row per Stripe Checkout attempt against an installment.
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+model Payment {
+  id            Int         @id @default(autoincrement())
+  orderId       Int
+  order         Order       @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  installmentId Int
+  installment   Installment @relation(fields: [installmentId], references: [id], onDelete: Cascade)
+
+  amount   Decimal       @db.Decimal(12, 2)
+  currency String        @default("SAR")
+  status   PaymentStatus @default(PENDING)
+
+  providerSessionId String?   @unique
+  providerRef       String?
+  paidAt            DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }

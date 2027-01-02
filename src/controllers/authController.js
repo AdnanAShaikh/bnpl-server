@@ -9,9 +9,7 @@ import {
   generateBnplRefreshToken,
 } from "../utils/generateRefreshAndAccessToken.js";
 
-import { Resend } from 'resend';
-
-const resend = new Resend(process.env.RESEND_API_KEY);
+import { sendEmail } from "../utils/email.js";
 
 
 // ─── Cookie / token lifetimes ─────────────────────────────────────────────────
@@ -118,11 +116,10 @@ export const loginController = async (req, res) => {
 
 
 
-    await resend.emails.send({
-      from: `"RUFAAD" <${process.env.EMAIL_USER}>`,
+    const { error: sendError } = await sendEmail({
       to:      email,
       subject: "Your login code",
-        html:    `
+      html:    `
         <p>Hi ${user.name ?? ""},</p>
         <p>Your login verification code is:</p>
         <h2 style="letter-spacing: 8px;">${otp}</h2>
@@ -131,19 +128,10 @@ export const loginController = async (req, res) => {
       `,
     });
 
-    // ── Send OTP email ──
-    // await transporter.sendMail({
-    //   from:    `"RUFAAD" <${process.env.EMAIL_USER}>`,
-    //   to:      email,
-    //   subject: "Your login code",
-    //   html:    `
-    //     <p>Hi ${user.name ?? ""},</p>
-    //     <p>Your login verification code is:</p>
-    //     <h2 style="letter-spacing: 8px;">${otp}</h2>
-    //     <p>This code expires in <strong>10 minutes</strong>.</p>
-    //     <p>If you didn't request this, please ignore this email.</p>
-    //   `,
-    // });
+    if (sendError) {
+      console.error("Failed to send login OTP:", sendError);
+      return res.status(502).json({ message: "Failed to send verification email" });
+    }
 
     return res.json({ message: "OTP sent", step: "otp" });
 
@@ -360,9 +348,9 @@ export const emailOtpSendAndVerifyController = async (req, res) => {
                 purpose: "RESET_PASSWORD",
                 role
               },
-              process.env.JWT_SECRET,
+              process.env.JWT_RESET_PASSWORD_ADMIN,
               {
-                expiresIn: "15m",
+                expiresIn: "7m",
               }
             );
 
@@ -371,11 +359,11 @@ export const emailOtpSendAndVerifyController = async (req, res) => {
                 resetPasswordToken,
                 {
                   httpOnly: true,
-                  secure: process.env.NODE_ENV === "production",
-                  sameSite: "strict",
-                  maxAge: 15 * 60 * 1000, // 15 mins
+                  secure: true,
+                  sameSite: "none",
+                  maxAge: 7 * 60 * 1000, // 7 mins
                 }
-              );      
+              );
         } else{
           const resetPasswordToken = jwt.sign(
               {
@@ -383,9 +371,9 @@ export const emailOtpSendAndVerifyController = async (req, res) => {
                 purpose: "RESET_PASSWORD",
                 role
               },
-              process.env.JWT_SECRET_BNPL,
+              process.env.JWT_RESET_PASSWORD_BNPL,
               {
-                expiresIn: "15m",
+                expiresIn: "7m",
               }
             );
 
@@ -394,11 +382,11 @@ export const emailOtpSendAndVerifyController = async (req, res) => {
                 resetPasswordToken,
                 {
                   httpOnly: true,
-                  secure: process.env.NODE_ENV === "production",
-                  sameSite: "strict",
-                  maxAge: 15 * 60 * 1000, // 15 mins
+                  secure: true,
+                  sameSite: "none",
+                  maxAge: 7 * 60 * 1000, // 7 mins
                 }
-              );  
+              );
         }
      }
 
@@ -439,8 +427,7 @@ export const emailOtpSendAndVerifyController = async (req, res) => {
     });
 
     // send email
-    await resend.emails.send({
-      from: `"RUFAAD" <${process.env.EMAIL_USER}>`,
+    const { error: sendError } = await sendEmail({
       to: email,
       subject: "Your verification code",
       html: `
@@ -456,6 +443,11 @@ export const emailOtpSendAndVerifyController = async (req, res) => {
         </p>
       `,
     });
+
+    if (sendError) {
+      console.error("Failed to send verification OTP:", sendError);
+      return res.status(502).json({ message: "Failed to send verification email" });
+    }
 
     return res.status(200).json({
       message: "OTP sent successfully",
@@ -589,7 +581,7 @@ export const forgotPasswordController = async (req, res) => {
         message: "Email and password are required",
       });
     }
-
+    
     // ── Find user ──
     const user = await prisma.user.findUnique({
       where: { email },
@@ -598,6 +590,13 @@ export const forgotPasswordController = async (req, res) => {
     if (!user) {
       return res.status(401).json({
         message: "Invalid user",
+      });
+    }
+
+    // ── Protected accounts cannot be modified (same guard as admin user edits) ──
+    if (user.isProtected) {
+      return res.status(403).json({
+        message: "This user is protected and cannot be modified.",
       });
     }
 
@@ -616,8 +615,8 @@ export const forgotPasswordController = async (req, res) => {
         },
       },
     });
-    res.clearCookie("resetPasswordTokenADMIN");
-    res.clearCookie("resetPasswordTokenBNPL");
+    res.clearCookie("resetPasswordTokenADMIN", clearCookieOpts);
+    res.clearCookie("resetPasswordTokenBNPL", clearCookieOpts);
 
     return res.status(200).json({
       message: "Password changed successfully",
