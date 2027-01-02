@@ -1,6 +1,7 @@
 // controllers/orderController.js
 import prisma from "../config/prisma.js";
 import { Prisma } from "@prisma/client";
+import { createScheduleIfMissing } from "../utils/installments.js";
 
 // ─── Decimal helper ───────────────────────────────────────────────────────────
 // Wraps any value into a Prisma.Decimal for exact money math.
@@ -573,6 +574,12 @@ export const updateOrderStatusController = async (req, res) => {
       },
       include: orderInclude,
     });
+
+    // On activation (disbursement), generate the fixed installment schedule.
+    // Idempotent, so re-activating or retries won't duplicate rows.
+    if (status === "ACTIVE") {
+      await createScheduleIfMissing(order);
+    }
 
     res.status(200).json({
       message: "Order status updated successfully",

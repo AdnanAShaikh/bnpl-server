@@ -9,9 +9,7 @@ import {
   generateBnplRefreshToken,
 } from "../utils/generateRefreshAndAccessToken.js";
 
-import { Resend } from 'resend';
-
-const resend = new Resend(process.env.RESEND_API_KEY);
+import { sendEmail } from "../utils/email.js";
 
 
 // ─── Cookie / token lifetimes ─────────────────────────────────────────────────
@@ -118,11 +116,10 @@ export const loginController = async (req, res) => {
 
 
 
-    await resend.emails.send({
-      from: `"RUFAAD" <${process.env.EMAIL_USER}>`,
+    const { error: sendError } = await sendEmail({
       to:      email,
       subject: "Your login code",
-        html:    `
+      html:    `
         <p>Hi ${user.name ?? ""},</p>
         <p>Your login verification code is:</p>
         <h2 style="letter-spacing: 8px;">${otp}</h2>
@@ -131,19 +128,10 @@ export const loginController = async (req, res) => {
       `,
     });
 
-    // ── Send OTP email ──
-    // await transporter.sendMail({
-    //   from:    `"RUFAAD" <${process.env.EMAIL_USER}>`,
-    //   to:      email,
-    //   subject: "Your login code",
-    //   html:    `
-    //     <p>Hi ${user.name ?? ""},</p>
-    //     <p>Your login verification code is:</p>
-    //     <h2 style="letter-spacing: 8px;">${otp}</h2>
-    //     <p>This code expires in <strong>10 minutes</strong>.</p>
-    //     <p>If you didn't request this, please ignore this email.</p>
-    //   `,
-    // });
+    if (sendError) {
+      console.error("Failed to send login OTP:", sendError);
+      return res.status(502).json({ message: "Failed to send verification email" });
+    }
 
     return res.json({ message: "OTP sent", step: "otp" });
 
@@ -439,8 +427,7 @@ export const emailOtpSendAndVerifyController = async (req, res) => {
     });
 
     // send email
-    await resend.emails.send({
-      from: `"RUFAAD" <${process.env.EMAIL_USER}>`,
+    const { error: sendError } = await sendEmail({
       to: email,
       subject: "Your verification code",
       html: `
@@ -456,6 +443,11 @@ export const emailOtpSendAndVerifyController = async (req, res) => {
         </p>
       `,
     });
+
+    if (sendError) {
+      console.error("Failed to send verification OTP:", sendError);
+      return res.status(502).json({ message: "Failed to send verification email" });
+    }
 
     return res.status(200).json({
       message: "OTP sent successfully",
